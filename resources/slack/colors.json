@@ -1,0 +1,8 @@
+{
+  "SUCCESS": "#2eb886",
+  "UNSTABLE": "#daa038",
+  "FAILURE": "#a30200",
+  "ABORTED": "#808080",
+  "NOT_BUILT": "#808080",
+  "default": "#808080"
+}
