@@ -1,0 +1,72 @@
+// Example: a declarative pipeline that uses every step of the library.
+// Register the library in Jenkins as "jenkins-shared-library" first (see README).
+@Library('jenkins-shared-library@main') _
+
+pipeline {
+    agent any
+
+    parameters {
+        booleanParam(name: 'FREEZE_OVERRIDE', defaultValue: false,
+                     description: 'Deploy even during a code freeze')
+        booleanParam(name: 'DRY_RUN', defaultValue: false,
+                     description: 'Render the Helm release without installing it')
+    }
+
+    environment {
+        IMAGE = 'registry.example.com/team/shop'
+    }
+
+    stages {
+        stage('Freeze gate') {
+            steps {
+                codeFreezeGate(
+                    windows: [
+                        [start: '2026-12-23 18:00', end: '2027-01-02 08:00', reason: 'Year-end freeze'],
+                    ],
+                    timezone: 'Europe/Berlin',
+                    override: params.FREEZE_OVERRIDE)
+            }
+        }
+
+        stage('Version') {
+            steps {
+                script {
+                    env.VERSION = nextVersion(bump: 'patch')   // from the latest v* git tag
+                }
+            }
+        }
+
+        stage('Image') {
+            steps {
+                script {
+                    def image = buildDockerImage(
+                        image: env.IMAGE,
+                        registryCredentialsId: 'registry-login',
+                        extraTags: [env.VERSION],
+                        buildArgs: [APP_VERSION: env.VERSION])
+                    env.IMAGE_TAG = image.tags[0]   // the git short SHA
+                }
+            }
+        }
+
+        stage('Deploy') {
+            when { branch 'main' }
+            steps {
+                deployWithHelm(
+                    release: 'shop',
+                    chart: './chart',
+                    namespace: 'shop-prod',
+                    valuesFiles: ['chart/values.yaml', 'chart/values-prod.yaml'],
+                    set: ['image.tag': env.IMAGE_TAG],
+                    timeout: '10m',
+                    dryRun: params.DRY_RUN)
+            }
+        }
+    }
+
+    post {
+        always {
+            notifySlack(channel: '#ci-alerts', webhookCredentialId: 'slack-webhook')
+        }
+    }
+}
