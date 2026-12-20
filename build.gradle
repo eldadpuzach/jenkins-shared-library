@@ -1,0 +1,46 @@
+plugins {
+    id 'groovy'
+}
+
+group = 'io.github.eldadpuzach'
+version = '0.1.0'
+
+repositories {
+    mavenCentral()
+    // JenkinsPipelineUnit is published here (see its README).
+    maven { url = 'https://repo.jenkins-ci.org/releases/' }
+}
+
+// Jenkins runs pipelines on Groovy 2.4, so the library is compiled with 2.4 too.
+// Do not use Groovy 3/4-only syntax in src/ or vars/.
+dependencies {
+    implementation 'org.codehaus.groovy:groovy-all:2.4.21'
+
+    testImplementation 'com.lesfurets:jenkins-pipeline-unit:1.32'
+    testImplementation platform('org.junit:junit-bom:6.1.3')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+// Jenkins shared library layout instead of src/main/groovy.
+// vars/ is not compiled here: the tests load those scripts with JenkinsPipelineUnit.
+sourceSets {
+    main {
+        groovy { srcDirs = ['src'] }
+        resources { srcDirs = ['resources'] }
+    }
+    test {
+        groovy { srcDirs = ['test/groovy'] }
+        resources { srcDirs = ['test/resources'] }
+    }
+}
+
+test {
+    useJUnitPlatform()
+    // The tests load vars/*.groovy and resources/* relative to the project folder.
+    workingDir = projectDir
+    testLogging {
+        events 'passed', 'skipped', 'failed'
+        exceptionFormat = 'full'
+    }
+}
